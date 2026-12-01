@@ -509,7 +509,7 @@ export default function DeliveryDashboard() {
                     {/* Xóa */}
                     <button
                       onClick={() => handleDeleteOrder(order._id)}
-                      className="h-8 w-8 flex items-center justify-center text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-md transition-colors"
+                      className="h-8 w-8 flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors"
                       title="Xóa đơn"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -680,7 +680,7 @@ export default function DeliveryDashboard() {
                             </span>
                             <button
                               onClick={() => handleRemoveItem(order, idx)}
-                              className="text-rose-400 hover:text-rose-600 p-1 rounded transition-colors"
+                              className="text-slate-400 hover:text-rose-600 p-1 rounded transition-colors"
                               title="Xóa món"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -899,7 +899,7 @@ export default function DeliveryDashboard() {
                               prev.filter((_, i) => i !== idx)
                             )
                           }
-                          className="text-rose-500 hover:text-rose-700 p-1 rounded transition-colors"
+                          className="text-slate-400 hover:text-rose-600 p-1 rounded transition-colors"
                           title="Xóa dòng"
                         >
                           <Trash2 className="w-4 h-4" />
