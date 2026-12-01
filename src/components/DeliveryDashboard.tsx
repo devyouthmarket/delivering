@@ -341,7 +341,7 @@ export default function DeliveryDashboard() {
             className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 px-1 flex-1"
           >
             {dates.map((d) => {
-              const { dayLabel, dateLabel, yearLabel } = formatTabDate(d);
+              const { dayLabel, dateLabel } = formatTabDate(d);
               const isSelected = d === selectedDate;
               const isToday = d === today;
               const unfinished = badges[d] || 0;
