@@ -46,7 +46,7 @@ interface DailyOrder {
   deliveryTime: string;
   address: string;
   shipper: string;
-  status: "pending" | "delivered";
+  status: "pending" | "delivering" | "delivered";
   items: OrderItem[];
 }
 
@@ -54,11 +54,13 @@ const COMMON_UNITS = ["thùng", "kg", "gói", "hộp", "chai", "can", "lít", "c
 
 const STATUS_LABELS: Record<DailyOrder["status"], string> = {
   pending: "Chưa giao",
+  delivering: "Đang giao",
   delivered: "Đã giao",
 };
 
 const STATUS_STYLES: Record<DailyOrder["status"], string> = {
   pending: "bg-white text-rose-600 border-slate-200",
+  delivering: "bg-white text-amber-600 border-slate-200",
   delivered: "bg-white text-emerald-600 border-slate-200",
 };
 

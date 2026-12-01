@@ -1,7 +1,7 @@
 import mongoose, { Schema, Document } from "mongoose";
 
 export type BranchType = "Sala" | "Diamond";
-export type DeliveryStatus = "pending" | "delivered";
+export type DeliveryStatus = "pending" | "delivering" | "delivered";
 export type StockStatus = "du" | "het";
 
 export interface IOrderItem {
@@ -50,7 +50,7 @@ const DailyOrderSchema = new Schema<IDailyOrder>(
     shipper: { type: String, default: "", trim: true },
     status: {
       type: String,
-      enum: ["pending", "delivered"],
+      enum: ["pending", "delivering", "delivered"],
       default: "pending",
     },
     items: { type: [OrderItemSchema], default: [] },

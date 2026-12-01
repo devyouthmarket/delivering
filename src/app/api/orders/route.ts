@@ -16,7 +16,8 @@ async function carryoverOutOfStockItems(targetDate: string) {
   });
 
   for (const prevOrder of prevOrders) {
-    const isDelivered = prevOrder.status === "delivered";
+    const isDelivered =
+      prevOrder.status === "delivered" || prevOrder.status === "delivering";
 
     const itemsToCarry = prevOrder.items.filter(
       (item: {
