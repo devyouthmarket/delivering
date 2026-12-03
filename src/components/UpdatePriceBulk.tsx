@@ -5,6 +5,7 @@ import * as XLSX from "xlsx";
 import {
   CheckCircle2,
   Clock,
+  Download,
   FileSpreadsheet,
   Hourglass,
   Loader2,
@@ -33,6 +34,7 @@ interface PriceBulkItem {
   productNo?: number;
   nameVn?: string;
   nameKr?: string;
+  nameEn?: string;
   status: SyncStatus;
   error?: string;
   updatedAt?: string;
@@ -272,6 +274,7 @@ export default function UpdatePriceBulk() {
         appliedPrice: data.appliedPrice ?? item.appliedPrice,
         nameVn: data.nameVn ?? item.nameVn,
         nameKr: data.nameKr ?? item.nameKr,
+        nameEn: data.nameEn ?? item.nameEn,
         error: data.error,
         updatedAt: data.updatedAt,
       });
@@ -285,6 +288,28 @@ export default function UpdatePriceBulk() {
 
   const sleep = (ms: number) =>
     new Promise((resolve) => setTimeout(resolve, ms));
+
+  const exportFailedOrUnsynced = () => {
+    const targetItems = items.filter((it) => it.status !== "synced");
+    if (targetItems.length === 0) {
+      showNotice("Không có sản phẩm lỗi hoặc chưa đồng bộ để xuất.", "info");
+      return;
+    }
+
+    const rows = targetItems.map((it) => ({
+      BARCODE: it.barcode,
+      PRICE: it.newPrice,
+    }));
+
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "ChuaDongBo");
+    XLSX.writeFile(wb, "san-pham-chua-dong-bo.xlsx");
+    showNotice(
+      `Đã xuất ${targetItems.length} sản phẩm lỗi / chưa đồng bộ ra file Excel.`,
+      "success"
+    );
+  };
 
   const sleepWithCooldown = async (seconds: number): Promise<boolean> => {
     for (let s = seconds; s > 0; s--) {
@@ -551,7 +576,7 @@ export default function UpdatePriceBulk() {
                     handleFile(e.dataTransfer.files[0]);
                   }
                 }}
-                className={`border-2 border-dashed rounded p-4 text-center cursor-pointer transition ${
+                className={`border-2 border-dashed rounded p-10 text-center cursor-pointer transition ${
                   isDragging
                     ? "border-[#47BEF6] bg-sky-50/50"
                     : "border-slate-300 hover:border-[#47BEF6] bg-slate-50/70 hover:bg-sky-50/30"
@@ -607,6 +632,14 @@ export default function UpdatePriceBulk() {
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Xóa danh sách</span>
+              </button>
+              <button
+                onClick={exportFailedOrUnsynced}
+                disabled={isSyncing || stats.unsynced === 0}
+                className="w-full px-3.5 py-1.5 bg-white hover:bg-rose-50 text-rose-600 border border-rose-300 rounded text-xs font-medium flex items-center justify-center gap-1.5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Xuất Excel lỗi / chưa đồng bộ ({stats.unsynced})</span>
               </button>
             </div>
           </div>
@@ -681,9 +714,9 @@ export default function UpdatePriceBulk() {
                   <th className="py-2.5 px-3">ProductNo</th>
                   <th className="py-2.5 px-3">Tên sản phẩm</th>
                   <th className="py-2.5 px-3 text-right">Giá cũ</th>
-                  <th className="py-2.5 px-3 text-right">Giá mới (Excel)</th>
-                  <th className="py-2.5 px-3 text-right">Discount Rate</th>
-                  <th className="py-2.5 px-3 text-right">Giá Sync</th>
+                  <th className="py-2.5 px-3 text-right">Giá mong muốn (Excel)</th>
+                  <th className="py-2.5 px-3 text-right">% Giảm giá</th>
+                  <th className="py-2.5 px-3 text-right">Giá đồng bộ thực sự</th>
                   <th className="py-2.5 px-3 text-center">Trạng thái</th>
                   <th className="py-2.5 px-3">Ghi chú / Thao tác</th>
                 </tr>
@@ -716,10 +749,32 @@ export default function UpdatePriceBulk() {
                       )}
                     </td>
                     <td
-                      className="py-2.5 px-3 max-w-xs truncate"
-                      title={item.nameVn || item.nameKr || ""}
+                      className="py-2.5 px-3 max-w-xs"
+                      title={
+                        [item.nameVn, item.nameKr, item.nameEn]
+                          .filter(Boolean)
+                          .join(" | ") || ""
+                      }
                     >
-                      {item.nameVn || item.nameKr || (
+                      {item.nameVn || item.nameKr || item.nameEn ? (
+                        <div className="space-y-0.5">
+                          {item.nameVn && (
+                            <div className="font-medium text-slate-900 truncate">
+                              {item.nameVn}
+                            </div>
+                          )}
+                          {item.nameKr && (
+                            <div className="text-[11px] text-slate-800 truncate">
+                              {item.nameKr}
+                            </div>
+                          )}
+                          {item.nameEn && (
+                            <div className="text-[11px] text-slate-700 truncate">
+                              {item.nameEn}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
                         <span className="text-slate-400 italic">
                           Chưa lấy thông tin
                         </span>
@@ -773,9 +828,12 @@ export default function UpdatePriceBulk() {
                           {item.error}
                         </div>
                       ) : item.updatedAt && item.status === "synced" ? (
-                        <span className="text-slate-600 text-[11px] mr-2">
-                          Lúc {item.updatedAt}
-                        </span>
+                          <>
+                            <span className="text-slate-600  text-[11px] mb-2 max-w-xs break-words">
+                              Lúc {item.updatedAt}
+                              </span>
+                              <br/>
+                        </>
                       ) : null}
                       {item.status !== "syncing" && (
                         <button

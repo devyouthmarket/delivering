@@ -181,6 +181,7 @@ export async function POST(req: NextRequest) {
       appliedPrice: roundedPrice,
       nameVn: p.nameVn,
       nameKr: p.nameKr,
+      nameEn: p.nameEn,
       updatedAt,
     });
   } catch (err) {
