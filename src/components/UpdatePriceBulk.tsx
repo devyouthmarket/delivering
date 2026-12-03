@@ -80,8 +80,8 @@ export default function UpdatePriceBulk() {
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
-    const validEmail = process.env.NEXT_PUBLIC_PRICE_BULK_EMAIL ?? "";
-    const validPassword = process.env.NEXT_PUBLIC_PRICE_BULK_PASSWORD ?? "";
+    const validEmail = process.env.PRICE_BULK_EMAIL!;
+    const validPassword = process.env.PRICE_BULK_PASSWORD!;
     if (
       validEmail &&
       loginEmail.trim() === validEmail &&
