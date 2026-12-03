@@ -70,6 +70,7 @@ export default function UpdatePriceBulk() {
   const [loginEmail, setLoginEmail] = useState<string>("");
   const [loginPassword, setLoginPassword] = useState<string>("");
   const [loginError, setLoginError] = useState<string>("");
+  const [loginLoading, setLoginLoading] = useState<boolean>(false);
 
   useEffect(() => {
     if (sessionStorage.getItem("price_bulk_auth") === "1") {
@@ -78,20 +79,30 @@ export default function UpdatePriceBulk() {
     setAuthChecked(true);
   }, []);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const validEmail = process.env.PRICE_BULK_EMAIL!;
-    const validPassword = process.env.PRICE_BULK_PASSWORD!;
-    if (
-      validEmail &&
-      loginEmail.trim() === validEmail &&
-      loginPassword === validPassword
-    ) {
-      sessionStorage.setItem("price_bulk_auth", "1");
-      setIsAuthenticated(true);
-      setLoginError("");
-    } else {
-      setLoginError("Email hoặc mật khẩu không đúng.");
+    setLoginError("");
+    setLoginLoading(true);
+    try {
+      const res = await fetch("/api/price-bulk/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: loginEmail,
+          password: loginPassword,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        sessionStorage.setItem("price_bulk_auth", "1");
+        setIsAuthenticated(true);
+      } else {
+        setLoginError(data.error || "Email hoặc mật khẩu không đúng.");
+      }
+    } catch {
+      setLoginError("Không thể kết nối đến server.");
+    } finally {
+      setLoginLoading(false);
     }
   };
 
@@ -412,9 +423,10 @@ export default function UpdatePriceBulk() {
 
             <button
               type="submit"
-              className="w-full px-3.5 py-2 border border-[#47BEF6] bg-white hover:bg-sky-50 text-[#0284c7] rounded text-xs font-semibold transition-colors"
+              disabled={loginLoading}
+              className="w-full px-3.5 py-2 border border-[#47BEF6] bg-white hover:bg-sky-50 text-[#0284c7] rounded text-xs font-semibold transition-colors disabled:opacity-50"
             >
-              Đăng nhập
+              {loginLoading ? "Đang kiểm tra..." : "Đăng nhập"}
             </button>
           </form>
         </div>
