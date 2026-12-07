@@ -1,0 +1,486 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight, Clock, X } from "lucide-react";
+
+type EmployeeRole = "cashier" | "shipper";
+type BranchName = "Sala" | "Diamond";
+
+interface Employee {
+  _id: string;
+  name: string;
+  role: EmployeeRole;
+}
+
+interface Shift {
+  _id: string;
+  startTime: string;
+  endTime: string;
+  color: string;
+}
+
+interface WorkAssignment {
+  _id: string;
+  weekStart: string;
+  date: string;
+  branch: BranchName;
+  shiftId: string;
+  employeeId: string;
+}
+
+const DAY_LABELS = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "CN"];
+
+function getTodayVN(): string {
+  const vn = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  return vn.toISOString().slice(0, 10);
+}
+
+function getMondayVN(date = new Date()): string {
+  const vn = new Date(date.getTime() + 7 * 60 * 60 * 1000);
+  const day = vn.getUTCDay();
+  const diff = day === 0 ? -6 : 1 - day;
+  vn.setUTCDate(vn.getUTCDate() + diff);
+  return vn.toISOString().slice(0, 10);
+}
+
+function addDays(dateStr: string, days: number): string {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+function formatShortDate(dateStr: string): string {
+  const [, m, d] = dateStr.split("-");
+  return `${d}/${m}`;
+}
+
+function calcShiftHours(startTime: string, endTime: string): number {
+  const [sh, sm] = startTime.split(":").map(Number);
+  const [eh, em] = endTime.split(":").map(Number);
+  if (Number.isNaN(sh) || Number.isNaN(eh)) return 0;
+  return Math.max(0, (eh * 60 + em - (sh * 60 + sm)) / 60);
+}
+
+export default function WorkdayViewer() {
+  const [weekStart, setWeekStart] = useState<string>("");
+  const [today, setToday] = useState<string>("");
+  const [branchFilter, setBranchFilter] = useState<"ALL" | BranchName>("ALL");
+  const [roleFilter, setRoleFilter] = useState<"ALL" | EmployeeRole>("ALL");
+
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [shifts, setShifts] = useState<Shift[]>([]);
+  const [assignments, setAssignments] = useState<WorkAssignment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(
+    null
+  );
+
+  useEffect(() => {
+    setWeekStart(getMondayVN());
+    setToday(getTodayVN());
+  }, []);
+
+  const weekDates = useMemo(
+    () =>
+      weekStart
+        ? Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
+        : [],
+    [weekStart]
+  );
+
+  const fetchSchedule = useCallback(async () => {
+    if (!weekStart) return;
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/workday/schedule?weekStart=${weekStart}`);
+      if (res.ok) {
+        const data = await res.json();
+        setEmployees(data.employees || []);
+        setShifts(data.shifts || []);
+        setAssignments(data.assignments || []);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [weekStart]);
+
+  useEffect(() => {
+    fetchSchedule();
+  }, [fetchSchedule]);
+
+  const filteredEmployees = useMemo(() => {
+    return employees.filter((e) => {
+      if (roleFilter !== "ALL" && e.role !== roleFilter) return false;
+      return true;
+    });
+  }, [employees, roleFilter]);
+
+  const cashiers = filteredEmployees.filter((e) => e.role === "cashier");
+  const shippers = filteredEmployees.filter((e) => e.role === "shipper");
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <header className="bg-white border-b border-slate-200 sticky top-0 z-20">
+        <div className="w-full px-4 md:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-base md:text-lg font-bold text-slate-900">
+              Lịch làm việc trong tuần
+            </h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Chi nhánh Sala & Diamond • Thu ngân & Nhân viên giao hàng
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setWeekStart((w) => addDays(w, -7))}
+              className="p-2 rounded-sm border border-slate-200 hover:bg-slate-50"
+              title="Tuần trước"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() => setWeekStart(getMondayVN())}
+              className="px-3 py-1.5 rounded-sm border border-slate-200 text-xs font-semibold hover:bg-slate-50"
+            >
+              Tuần này
+            </button>
+            <button
+              onClick={() => setWeekStart((w) => addDays(w, 7))}
+              className="p-2 rounded-sm border border-slate-200 hover:bg-slate-50"
+              title="Tuần sau"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+            <span className="ml-2 text-sm font-semibold text-slate-700">
+              {weekDates.length === 7
+                ? `${formatShortDate(weekDates[0])} - ${formatShortDate(weekDates[6])}`
+                : ""}
+            </span>
+          </div>
+        </div>
+      </header>
+
+      <main className="w-full px-4 md:px-6 py-5 space-y-4">
+        {/* Filters */}
+        <div className="bg-white p-3.5 rounded-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            {(["ALL", "Sala", "Diamond"] as const).map((b) => (
+              <button
+                key={b}
+                onClick={() => setBranchFilter(b)}
+                className={`px-3 py-1.5 rounded-sm text-xs font-semibold transition-colors ${
+                  branchFilter === b
+                    ? "bg-[#47BEF6] text-white shadow-[0_1px_2px_rgba(71,190,246,0.25)]"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                {b === "ALL" ? "Tất cả chi nhánh" : b}
+              </button>
+            ))}
+
+            <span className="text-slate-300 mx-1">|</span>
+
+            {(
+              [
+                { key: "ALL", label: "Tất cả vị trí" },
+                { key: "cashier", label: "Thu ngân" },
+                { key: "shipper", label: "Shipper" },
+              ] as const
+            ).map((r) => (
+              <button
+                key={r.key}
+                onClick={() => setRoleFilter(r.key)}
+                className={`px-3 py-1.5 rounded-sm text-xs font-semibold transition-colors ${
+                  roleFilter === r.key
+                    ? "bg-[#47BEF6] text-white shadow-[0_1px_2px_rgba(71,190,246,0.25)]"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Schedule Table */}
+        <div className="bg-white rounded-sm border border-slate-200 overflow-x-auto shadow-sm">
+          <table className="w-full text-sm border-collapse min-w-[820px]">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200">
+                <th className="text-left p-3 font-semibold w-48 sticky left-0 bg-slate-50 z-10">
+                  Nhân viên
+                </th>
+                {weekDates.map((d, idx) => {
+                  const isToday = d === today;
+                  return (
+                    <th
+                      key={d}
+                      className={`p-3 text-center font-semibold border-l border-slate-200 ${
+                        isToday ? "bg-sky-50 text-sky-800" : ""
+                      }`}
+                    >
+                      <div>{DAY_LABELS[idx]}</div>
+                      <div className="text-xs font-normal opacity-75">
+                        {formatShortDate(d)}
+                      </div>
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                { title: "Thu ngân", list: cashiers },
+                { title: "Nhân viên giao hàng", list: shippers },
+              ]
+                .filter((g) => g.list.length > 0)
+                .map((group) => (
+                  <React.Fragment key={group.title}>
+                    <tr className="bg-slate-100/80">
+                      <td
+                        colSpan={8}
+                        className="px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-slate-600"
+                      >
+                        {group.title} ({group.list.length})
+                      </td>
+                    </tr>
+                    {group.list.map((emp) => (
+                      <tr
+                        key={emp._id}
+                        className="border-t border-slate-100 hover:bg-slate-50/50"
+                      >
+                        <td
+                          onClick={() => setSelectedEmployee(emp)}
+                          title="Xem lịch cả tuần"
+                          className="p-3 font-medium sticky left-0 bg-white z-10 border-r border-slate-100 cursor-pointer hover:text-[#47BEF6] hover:bg-sky-50/40 transition-colors"
+                        >
+                          {emp.name}
+                        </td>
+                        {weekDates.map((d) => {
+                          const isToday = d === today;
+                          const dayItems = assignments.filter(
+                            (a) =>
+                              a.employeeId === emp._id &&
+                              a.date === d &&
+                              (emp.role === "shipper" ||
+                                branchFilter === "ALL" ||
+                                a.branch === branchFilter)
+                          );
+                          return (
+                            <td
+                              key={d}
+                              className={`p-2 border-l border-slate-100 align-top min-w-[110px] ${
+                                isToday ? "bg-sky-50/40" : ""
+                              }`}
+                            >
+                              <div className="flex flex-col gap-1.5">
+                                {dayItems.map((item) => {
+                                  const sh = shifts.find(
+                                    (s) => s._id === item.shiftId
+                                  );
+                                  if (!sh) return null;
+                                  return (
+                                    <div
+                                      key={item._id}
+                                      style={{ backgroundColor: sh.color }}
+                                      className="text-white rounded-md px-2 py-1 text-xs leading-tight shadow-xs"
+                                    >
+                                      <div className="font-semibold flex items-center justify-between gap-1">
+                                        <span>
+                                          {sh.startTime} - {sh.endTime}
+                                        </span>
+                                        <span className="text-[10px] bg-black/20 px-1 rounded">
+                                          {emp.role === "shipper"
+                                            ? "Sala & Diamond"
+                                            : item.branch}
+                                        </span>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                                {dayItems.length === 0 && (
+                                  <span className="text-xs text-slate-300 text-center py-1">
+                                    —
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </React.Fragment>
+                ))}
+              {!loading && filteredEmployees.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={8}
+                    className="p-8 text-center text-slate-400 text-sm"
+                  >
+                    Không có dữ liệu nhân viên phù hợp.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </main>
+
+      {/* Modal: Employee Weekly Schedule */}
+      {selectedEmployee && (() => {
+        const empAssignments = assignments.filter(
+          (a) => a.employeeId === selectedEmployee._id
+        );
+        const shiftMap = new Map(shifts.map((s) => [s._id, s]));
+        const workingDays = new Set(empAssignments.map((a) => a.date)).size;
+        const totalHours = empAssignments.reduce((sum, a) => {
+          const sh = shiftMap.get(a.shiftId);
+          return sh ? sum + calcShiftHours(sh.startTime, sh.endTime) : sum;
+        }, 0);
+
+        return (
+          <div
+            className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4"
+            onClick={() => setSelectedEmployee(null)}
+          >
+            <div
+              className="bg-white rounded-sm max-w-lg w-full max-h-[90vh] flex flex-col shadow-lg border border-slate-200"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Modal Header */}
+              <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200 flex items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-base font-bold text-slate-900">
+                      {selectedEmployee.name}
+                    </h2>
+                    <span
+                      className={`text-[11px] font-semibold px-2 py-0.5 rounded-sm ${
+                        selectedEmployee.role === "cashier"
+                          ? "bg-purple-50 text-purple-700"
+                          : "bg-amber-50 text-amber-700"
+                      }`}
+                    >
+                      {selectedEmployee.role === "cashier"
+                        ? "Thu ngân"
+                        : "Shipper"}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Lịch tuần{" "}
+                    {weekDates.length === 7
+                      ? `${formatShortDate(weekDates[0])} - ${formatShortDate(weekDates[6])}`
+                      : ""}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setSelectedEmployee(null)}
+                  className="p-1.5 rounded-sm text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Summary Stats */}
+              <div className="grid grid-cols-3 gap-2 px-4 sm:px-5 py-3 bg-slate-50 border-b border-slate-200 text-center">
+                <div className="bg-white p-2 rounded-sm border border-slate-200">
+                  <div className="text-[11px] text-slate-500">Ngày làm</div>
+                  <div className="text-sm font-bold text-slate-900">
+                    {workingDays}/7 ngày
+                  </div>
+                </div>
+                <div className="bg-white p-2 rounded-sm border border-slate-200">
+                  <div className="text-[11px] text-slate-500">Tổng số ca</div>
+                  <div className="text-sm font-bold text-slate-900">
+                    {empAssignments.length} ca
+                  </div>
+                </div>
+                <div className="bg-white p-2 rounded-sm border border-slate-200">
+                  <div className="text-[11px] text-slate-500">Tổng giờ làm</div>
+                  <div className="text-sm font-bold text-[#47BEF6]">
+                    {Number.isInteger(totalHours)
+                      ? totalHours
+                      : totalHours.toFixed(1)}{" "}
+                    giờ
+                  </div>
+                </div>
+              </div>
+
+              {/* 7-day Breakdown */}
+              <div className="p-3 sm:p-5 overflow-y-auto space-y-2.5">
+                {weekDates.map((d, idx) => {
+                  const isToday = d === today;
+                  const dayItems = empAssignments.filter((a) => a.date === d);
+                  return (
+                    <div
+                      key={d}
+                      className={`p-3 rounded-sm border flex flex-col sm:flex-row sm:items-start justify-between gap-2 sm:gap-3 ${
+                        isToday
+                          ? "border-[#47BEF6] bg-sky-50/40"
+                          : "border-slate-200 bg-white"
+                      }`}
+                    >
+                      <div className="w-full sm:w-28 shrink-0 flex items-center justify-between sm:block">
+                        <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                          <span>{DAY_LABELS[idx]}</span>
+                          {isToday && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded-sm bg-[#47BEF6] text-white font-semibold">
+                              Hôm nay
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          {formatShortDate(d)}
+                        </div>
+                      </div>
+
+                      <div className="flex-1 flex flex-col gap-1.5">
+                        {dayItems.length === 0 ? (
+                          <span className="text-xs text-slate-400 italic py-0.5">
+                            Nghỉ
+                          </span>
+                        ) : (
+                          dayItems.map((item) => {
+                            const sh = shiftMap.get(item.shiftId);
+                            if (!sh) return null;
+                            const hours = calcShiftHours(
+                              sh.startTime,
+                              sh.endTime
+                            );
+                            return (
+                              <div
+                                key={item._id}
+                                style={{ backgroundColor: sh.color }}
+                                className="text-white rounded-sm px-2.5 py-1.5 text-xs flex flex-wrap items-center justify-between gap-1.5"
+                              >
+                                <div className="flex items-center gap-1.5 font-semibold">
+                                  <Clock className="w-3.5 h-3.5 opacity-90" />
+                                  <span>
+                                    {sh.startTime} - {sh.endTime}
+                                  </span>
+                                  <span className="text-[11px] opacity-85 font-normal">
+                                    ({Number.isInteger(hours) ? hours : hours.toFixed(1)}h)
+                                  </span>
+                                </div>
+                                <span className="text-[10px] bg-black/20 px-1.5 py-0.5 rounded-sm font-medium">
+                                  {selectedEmployee.role === "shipper"
+                                    ? "Sala & Diamond"
+                                    : item.branch}
+                                </span>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+    </div>
+  );
+}

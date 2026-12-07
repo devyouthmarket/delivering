@@ -86,12 +86,13 @@ export default function UpdatePriceBulk() {
     setLoginError("");
     setLoginLoading(true);
     try {
-      const res = await fetch("/api/price-bulk/login", {
+      const res = await fetch("/api/common/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: loginEmail,
           password: loginPassword,
+          type: "price-bulk",
         }),
       });
       const data = await res.json();

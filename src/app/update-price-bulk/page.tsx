@@ -1,4 +1,4 @@
-import UpdatePriceBulk from "@/components/UpdatePriceBulk";
+import UpdatePriceBulk from "./_components/UpdatePriceBulk";
 
 export const metadata = {
   title: "Cập Nhật Giá Hàng Loạt | Youth Market",

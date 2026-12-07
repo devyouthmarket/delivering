@@ -106,7 +106,7 @@ export default function DeliveryDashboard() {
   const fetchBadges = useCallback(async () => {
     if (dates.length === 0) return;
     try {
-      const res = await fetch(`/api/orders/badges?dates=${dates.join(",")}`);
+      const res = await fetch(`/api/delivery/orders/badges?dates=${dates.join(",")}`);
       if (res.ok) {
         const data = await res.json();
         setBadges(data);
@@ -119,7 +119,7 @@ export default function DeliveryDashboard() {
   const fetchOrders = useCallback(async (date: string) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/orders?date=${date}`);
+      const res = await fetch(`/api/delivery/orders?date=${date}`);
       if (res.ok) {
         const data = await res.json();
         setOrders(data);
@@ -133,8 +133,8 @@ export default function DeliveryDashboard() {
 
   useEffect(() => {
     Promise.all([
-      fetch("/api/restaurants").then((r) => r.json()),
-      fetch("/api/shippers").then((r) => r.json()),
+      fetch("/api/delivery/restaurants").then((r) => r.json()),
+      fetch("/api/delivery/shippers").then((r) => r.json()),
     ])
       .then(([restData, shipData]) => {
         if (Array.isArray(restData)) setRestaurants(restData);
@@ -174,7 +174,7 @@ export default function DeliveryDashboard() {
   const handleSaveOrder = async (order: DailyOrder) => {
     setSavingOrders((prev) => ({ ...prev, [order._id]: true }));
     try {
-      const res = await fetch(`/api/orders/${order._id}`, {
+      const res = await fetch(`/api/delivery/orders/${order._id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -211,7 +211,7 @@ export default function DeliveryDashboard() {
   const handleDeleteOrder = async (orderId: string) => {
     if (!confirm("Xóa đơn hàng này?")) return;
     setOrders((prev) => prev.filter((o) => o._id !== orderId));
-    await fetch(`/api/orders/${orderId}`, { method: "DELETE" });
+    await fetch(`/api/delivery/orders/${orderId}`, { method: "DELETE" });
     fetchBadges();
   };
 
@@ -267,7 +267,7 @@ export default function DeliveryDashboard() {
       }));
 
     try {
-      const res = await fetch("/api/orders", {
+      const res = await fetch("/api/delivery/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
