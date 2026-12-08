@@ -1,7 +1,9 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Clock, X } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Camera, ChevronLeft, ChevronRight, Clock, FileDown, X } from "lucide-react";
+import { toPng } from "html-to-image";
+import { jsPDF } from "jspdf";
 
 type EmployeeRole = "cashier" | "shipper";
 type BranchName = "Sala" | "Diamond";
@@ -98,9 +100,14 @@ export default function WorkdayViewer() {
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [assignments, setAssignments] = useState<WorkAssignment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
+  const [capturingModal, setCapturingModal] = useState(false);
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(
     null
   );
+  const scheduleRef = useRef<HTMLDivElement>(null);
+  const modalRef = useRef<HTMLDivElement>(null);
+  const modalBodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setWeekStart(getMondayVN());
@@ -144,6 +151,91 @@ export default function WorkdayViewer() {
 
   const cashiers = filteredEmployees.filter((e) => e.role === "cashier");
   const shippers = filteredEmployees.filter((e) => e.role === "shipper");
+
+  const handleExportPdf = useCallback(async () => {
+    if (!scheduleRef.current || exporting || loading) return;
+    setExporting(true);
+    try {
+      const dataUrl = await toPng(scheduleRef.current, {
+        backgroundColor: "#ffffff",
+        pixelRatio: 2,
+      });
+
+      const pdf = new jsPDF({
+        orientation: "landscape",
+        unit: "mm",
+        format: "a4",
+      });
+
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const margin = 10;
+      const contentWidth = pageWidth - margin * 2;
+      const contentHeight = pageHeight - margin * 2;
+
+      const imgProps = pdf.getImageProperties(dataUrl);
+      const imgHeight = (imgProps.height * contentWidth) / imgProps.width;
+
+      let heightLeft = imgHeight;
+      let position = margin;
+
+      pdf.addImage(dataUrl, "PNG", margin, position, contentWidth, imgHeight);
+      heightLeft -= contentHeight;
+
+      while (heightLeft > 0) {
+        position = margin - (imgHeight - heightLeft);
+        pdf.addPage();
+        pdf.addImage(dataUrl, "PNG", margin, position, contentWidth, imgHeight);
+        heightLeft -= contentHeight;
+      }
+
+      const branchSlug =
+        branchFilter === "ALL"
+          ? "tat-ca-chi-nhanh"
+          : branchFilter.toLowerCase();
+      const roleSlug =
+        roleFilter === "ALL"
+          ? "tat-ca-vi-tri"
+          : roleFilter === "cashier"
+          ? "thu-ngan"
+          : "shipper";
+
+      pdf.save(`lich-lam-viec_${weekStart}_${branchSlug}_${roleSlug}.pdf`);
+    } finally {
+      setExporting(false);
+    }
+  }, [branchFilter, exporting, loading, roleFilter, weekStart]);
+
+  const handleCaptureModal = useCallback(async () => {
+    if (!modalRef.current || !selectedEmployee || capturingModal) return;
+    setCapturingModal(true);
+
+    const modalEl = modalRef.current;
+    const bodyEl = modalBodyRef.current;
+    const prevModalMaxHeight = modalEl.style.maxHeight;
+    const prevBodyOverflow = bodyEl?.style.overflow ?? "";
+
+    try {
+      modalEl.style.maxHeight = "none";
+      if (bodyEl) bodyEl.style.overflow = "visible";
+
+      const dataUrl = await toPng(modalEl, {
+        backgroundColor: "#ffffff",
+        pixelRatio: 2,
+        filter: (node) =>
+          !(node instanceof HTMLElement && node.dataset?.hideOnCapture === "true"),
+      });
+
+      const link = document.createElement("a");
+      link.download = `lich-tuan_${selectedEmployee.name}_${weekStart}.png`;
+      link.href = dataUrl;
+      link.click();
+    } finally {
+      modalEl.style.maxHeight = prevModalMaxHeight;
+      if (bodyEl) bodyEl.style.overflow = prevBodyOverflow;
+      setCapturingModal(false);
+    }
+  }, [capturingModal, selectedEmployee, weekStart]);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -228,10 +320,23 @@ export default function WorkdayViewer() {
               </button>
             ))}
           </div>
+
+          <button
+            type="button"
+            onClick={handleExportPdf}
+            disabled={exporting || loading}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          >
+            <FileDown className="w-4 h-4" />
+            {exporting ? "Đang xuất PDF..." : "Xuất PDF"}
+          </button>
         </div>
 
         {/* Schedule Table */}
-        <div className="bg-white rounded-sm border border-slate-200 overflow-x-auto shadow-sm">
+        <div
+          ref={scheduleRef}
+          className="bg-white rounded-sm border border-slate-200 overflow-x-auto shadow-sm"
+        >
           <table className="w-full text-sm border-collapse min-w-[820px]">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200">
@@ -393,6 +498,7 @@ export default function WorkdayViewer() {
             onClick={() => setSelectedEmployee(null)}
           >
             <div
+              ref={modalRef}
               className="bg-white rounded-sm max-w-lg w-full max-h-[90vh] flex flex-col shadow-lg border border-slate-200"
               onClick={(e) => e.stopPropagation()}
             >
@@ -422,12 +528,24 @@ export default function WorkdayViewer() {
                       : ""}
                   </p>
                 </div>
-                <button
-                  onClick={() => setSelectedEmployee(null)}
-                  className="p-1.5 rounded-sm text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1.5" data-hide-on-capture="true">
+                  <button
+                    type="button"
+                    onClick={handleCaptureModal}
+                    disabled={capturingModal}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-sm bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                    title="Chụp ảnh lịch tuần"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    {capturingModal ? "Đang chụp..." : "Chụp ảnh"}
+                  </button>
+                  <button
+                    onClick={() => setSelectedEmployee(null)}
+                    className="p-1.5 rounded-sm text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
 
               {/* Summary Stats */}
@@ -456,7 +574,10 @@ export default function WorkdayViewer() {
               </div>
 
               {/* 7-day Breakdown */}
-              <div className="p-3 sm:p-5 overflow-y-auto space-y-2.5">
+              <div
+                ref={modalBodyRef}
+                className="p-3 sm:p-5 overflow-y-auto space-y-2.5"
+              >
                 {weekDates.map((d, idx) => {
                   const isToday = d === today;
                   const dayItems = empAssignments.filter((a) => a.date === d);
