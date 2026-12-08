@@ -5,6 +5,32 @@ import { ChevronLeft, ChevronRight, Clock, X } from "lucide-react";
 
 type EmployeeRole = "cashier" | "shipper";
 type BranchName = "Sala" | "Diamond";
+type AssignmentStatusType =
+  | "SHIFT"
+  | "ABSENT"
+  | "ANNUAL_LEAVE"
+  | "PERSONAL_MATTER";
+
+const SPECIAL_STATUS_MAP: Record<
+  Exclude<AssignmentStatusType, "SHIFT">,
+  { label: string; badgeClass: string }
+> = {
+  ABSENT: {
+    label: "Vắng",
+    badgeClass:
+      "bg-rose-50 text-rose-700 border-2 border-dashed border-rose-300",
+  },
+  ANNUAL_LEAVE: {
+    label: "Phép năm",
+    badgeClass:
+      "bg-amber-50 text-amber-700 border-2 border-dashed border-amber-300",
+  },
+  PERSONAL_MATTER: {
+    label: "Việc riêng",
+    badgeClass:
+      "bg-violet-50 text-violet-700 border-2 border-dashed border-violet-300",
+  },
+};
 
 interface Employee {
   _id: string;
@@ -24,7 +50,8 @@ interface WorkAssignment {
   weekStart: string;
   date: string;
   branch: BranchName;
-  shiftId: string;
+  statusType?: AssignmentStatusType;
+  shiftId?: string;
   employeeId: string;
 }
 
@@ -263,9 +290,11 @@ export default function WorkdayViewer() {
                             (a) =>
                               a.employeeId === emp._id &&
                               a.date === d &&
-                              (emp.role === "shipper" ||
-                                branchFilter === "ALL" ||
-                                a.branch === branchFilter)
+                              (a.statusType && a.statusType !== "SHIFT"
+                                ? true
+                                : emp.role === "shipper" ||
+                                  branchFilter === "ALL" ||
+                                  a.branch === branchFilter)
                           );
                           return (
                             <td
@@ -276,6 +305,22 @@ export default function WorkdayViewer() {
                             >
                               <div className="flex flex-col gap-1.5">
                                 {dayItems.map((item) => {
+                                  if (
+                                    item.statusType &&
+                                    item.statusType !== "SHIFT" &&
+                                    SPECIAL_STATUS_MAP[item.statusType]
+                                  ) {
+                                    const sp =
+                                      SPECIAL_STATUS_MAP[item.statusType];
+                                    return (
+                                      <div
+                                        key={item._id}
+                                        className={`rounded-md px-2 py-1 text-xs font-semibold text-center shadow-xs ${sp.badgeClass}`}
+                                      >
+                                        {sp.label}
+                                      </div>
+                                    );
+                                  }
                                   const sh = shifts.find(
                                     (s) => s._id === item.shiftId
                                   );
@@ -333,9 +378,12 @@ export default function WorkdayViewer() {
           (a) => a.employeeId === selectedEmployee._id
         );
         const shiftMap = new Map(shifts.map((s) => [s._id, s]));
-        const workingDays = new Set(empAssignments.map((a) => a.date)).size;
-        const totalHours = empAssignments.reduce((sum, a) => {
-          const sh = shiftMap.get(a.shiftId);
+        const shiftAssignments = empAssignments.filter(
+          (a) => !a.statusType || a.statusType === "SHIFT"
+        );
+        const workingDays = new Set(shiftAssignments.map((a) => a.date)).size;
+        const totalHours = shiftAssignments.reduce((sum, a) => {
+          const sh = a.shiftId ? shiftMap.get(a.shiftId) : undefined;
           return sh ? sum + calcShiftHours(sh.startTime, sh.endTime) : sum;
         }, 0);
 
@@ -393,7 +441,7 @@ export default function WorkdayViewer() {
                 <div className="bg-white p-2 rounded-sm border border-slate-200">
                   <div className="text-[11px] text-slate-500">Tổng số ca</div>
                   <div className="text-sm font-bold text-slate-900">
-                    {empAssignments.length} ca
+                    {empAssignments.filter((a) => !a.statusType || a.statusType === "SHIFT").length} ca
                   </div>
                 </div>
                 <div className="bg-white p-2 rounded-sm border border-slate-200">
@@ -442,7 +490,24 @@ export default function WorkdayViewer() {
                           </span>
                         ) : (
                           dayItems.map((item) => {
-                            const sh = shiftMap.get(item.shiftId);
+                            if (
+                              item.statusType &&
+                              item.statusType !== "SHIFT" &&
+                              SPECIAL_STATUS_MAP[item.statusType]
+                            ) {
+                              const sp = SPECIAL_STATUS_MAP[item.statusType];
+                              return (
+                                <div
+                                  key={item._id}
+                                  className={`rounded-sm px-2.5 py-1.5 text-xs font-semibold ${sp.badgeClass}`}
+                                >
+                                  {sp.label}
+                                </div>
+                              );
+                            }
+                            const sh = item.shiftId
+                              ? shiftMap.get(item.shiftId)
+                              : undefined;
                             if (!sh) return null;
                             const hours = calcShiftHours(
                               sh.startTime,

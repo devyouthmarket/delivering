@@ -18,6 +18,36 @@ import {
 type EmployeeRole = "cashier" | "shipper";
 type BranchName = "Sala" | "Diamond";
 type AdminTab = "schedule" | "employees" | "shifts";
+type AssignmentStatusType =
+  | "SHIFT"
+  | "ABSENT"
+  | "ANNUAL_LEAVE"
+  | "PERSONAL_MATTER";
+
+const SPECIAL_STATUS_OPTIONS: {
+  type: Exclude<AssignmentStatusType, "SHIFT">;
+  label: string;
+  badgeClass: string;
+}[] = [
+  {
+    type: "ABSENT",
+    label: "Vắng",
+    badgeClass:
+      "bg-rose-50 text-rose-700 border-2 border-dashed border-rose-300",
+  },
+  {
+    type: "ANNUAL_LEAVE",
+    label: "Phép năm",
+    badgeClass:
+      "bg-amber-50 text-amber-700 border-2 border-dashed border-amber-300",
+  },
+  {
+    type: "PERSONAL_MATTER",
+    label: "Việc riêng",
+    badgeClass:
+      "bg-violet-50 text-violet-700 border-2 border-dashed border-violet-300",
+  },
+];
 
 interface Employee {
   _id: string;
@@ -39,7 +69,8 @@ interface WorkAssignment {
   weekStart: string;
   date: string;
   branch: BranchName;
-  shiftId: string;
+  statusType?: AssignmentStatusType;
+  shiftId?: string;
   employeeId: string;
 }
 
@@ -256,7 +287,8 @@ export default function AdminWorkday() {
     employeeId: string,
     date: string,
     shiftId: string,
-    branch: BranchName
+    branch: BranchName,
+    statusType: AssignmentStatusType = "SHIFT"
   ) => {
     setAssignError("");
     const res = await fetch("/api/workday/assignments", {
@@ -268,6 +300,7 @@ export default function AdminWorkday() {
         branch,
         shiftId,
         employeeId,
+        statusType,
       }),
     });
     if (res.ok) {
@@ -534,8 +567,10 @@ export default function AdminWorkday() {
                                 (a) =>
                                   a.employeeId === emp._id &&
                                   a.date === d &&
-                                  (emp.role === "shipper" ||
-                                    a.branch === activeBranch)
+                                  (a.statusType && a.statusType !== "SHIFT"
+                                    ? true
+                                    : emp.role === "shipper" ||
+                                      a.branch === activeBranch)
                               );
                               return (
                                 <td
@@ -548,6 +583,19 @@ export default function AdminWorkday() {
                                 >
                                   <div className="flex flex-col gap-1">
                                     {dayItems.map((item) => {
+                                      const special = SPECIAL_STATUS_OPTIONS.find(
+                                        (s) => s.type === item.statusType
+                                      );
+                                      if (special) {
+                                        return (
+                                          <span
+                                            key={item._id}
+                                            className={`text-xs px-2 py-1 rounded font-medium text-center ${special.badgeClass}`}
+                                          >
+                                            {special.label}
+                                          </span>
+                                        );
+                                      }
                                       const sh = shifts.find(
                                         (s) => s._id === item.shiftId
                                       );
@@ -735,7 +783,7 @@ export default function AdminWorkday() {
           onClick={() => setCellTarget(null)}
         >
           <div
-            className="bg-white rounded-xl max-w-sm w-full p-5 space-y-4"
+            className="bg-white rounded-sm max-w-2xl w-full p-5 sm:p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div>
@@ -754,7 +802,7 @@ export default function AdminWorkday() {
                 {assignError}
               </div>
             )}
-            <div className="space-y-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[50vh] overflow-y-auto pr-1">
               {shifts.map((sh) => {
                 const checked = assignments.some(
                   (a) =>
@@ -788,6 +836,41 @@ export default function AdminWorkday() {
                 );
               })}
             </div>
+
+            <div className="pt-2 border-t border-slate-100 space-y-2">
+              <div className="grid grid-cols-3 gap-2">
+                {SPECIAL_STATUS_OPTIONS.map((opt) => {
+                  const checked = assignments.some(
+                    (a) =>
+                      a.employeeId === cellTarget.employee._id &&
+                      a.date === cellTarget.date &&
+                      a.statusType === opt.type
+                  );
+                  return (
+                    <button
+                      key={opt.type}
+                      onClick={() =>
+                        toggleAssignment(
+                          cellTarget.employee._id,
+                          cellTarget.date,
+                          "",
+                          activeBranch,
+                          opt.type
+                        )
+                      }
+                      className={`py-2 px-2 rounded-sm text-xs font-semibold transition-colors ${
+                        checked
+                          ? opt.badgeClass
+                          : "border border-slate-200 hover:bg-slate-50 text-slate-700"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <button
               onClick={() => setCellTarget(null)}
               className="w-full py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-medium hover:bg-slate-200"

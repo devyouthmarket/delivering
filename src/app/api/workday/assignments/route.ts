@@ -1,9 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectWorkdayDB } from "../_lib/workdayDb";
 import { requireWorkdayAdmin } from "../_lib/adminAuth";
-import { getWorkAssignmentModel } from "../_models/WorkAssignment";
+import {
+  AssignmentStatusType,
+  getWorkAssignmentModel,
+} from "../_models/WorkAssignment";
 import { getShiftModel } from "../_models/Shift";
 import { getEmployeeModel } from "../_models/Employee";
+
+const SPECIAL_STATUSES: AssignmentStatusType[] = [
+  "ABSENT",
+  "ANNUAL_LEAVE",
+  "PERSONAL_MATTER",
+];
 
 function isTimeOverlapping(
   startA: string,
@@ -25,13 +34,16 @@ export async function POST(req: NextRequest) {
     const branch = body?.branch;
     const shiftId = String(body?.shiftId ?? "").trim();
     const employeeId = String(body?.employeeId ?? "").trim();
+    const statusType = (body?.statusType || "SHIFT") as AssignmentStatusType;
+
+    const isSpecial = SPECIAL_STATUSES.includes(statusType);
 
     if (
       !weekStart ||
       !date ||
       (branch !== "Sala" && branch !== "Diamond") ||
-      !shiftId ||
-      !employeeId
+      !employeeId ||
+      (!isSpecial && !shiftId)
     ) {
       return NextResponse.json(
         { error: "Thiếu thông tin xếp ca hợp lệ." },
@@ -44,12 +56,45 @@ export async function POST(req: NextRequest) {
     const Shift = getShiftModel(conn);
     const Employee = getEmployeeModel(conn);
 
+    // Drop legacy unique index that conflicts with shiftId: null
+    await WorkAssignment.collection
+      .dropIndex("date_1_branch_1_shiftId_1_employeeId_1")
+      .catch(() => {});
+
     const employee = await Employee.findById(employeeId).lean();
     if (!employee) {
       return NextResponse.json(
         { error: "Không tìm thấy nhân viên." },
         { status: 404 }
       );
+    }
+
+    if (isSpecial) {
+      const existingSpecial = await WorkAssignment.findOne({
+        date,
+        employeeId,
+        statusType,
+      });
+
+      if (existingSpecial) {
+        await WorkAssignment.deleteOne({ _id: existingSpecial._id });
+        return NextResponse.json({
+          action: "removed",
+          id: String(existingSpecial._id),
+        });
+      }
+
+      // Special status replaces any existing shifts or other special statuses on that day
+      await WorkAssignment.deleteMany({ date, employeeId });
+
+      const created = await WorkAssignment.create({
+        weekStart,
+        date,
+        branch,
+        statusType,
+        employeeId,
+      });
+      return NextResponse.json({ action: "added", assignment: created });
     }
 
     const isShipper = employee.role === "shipper";
@@ -76,10 +121,13 @@ export async function POST(req: NextRequest) {
     const sameDayAssignments = await WorkAssignment.find({
       date,
       employeeId,
+      shiftId: { $exists: true, $ne: null },
     }).lean();
 
     if (sameDayAssignments.length > 0) {
-      const otherShiftIds = sameDayAssignments.map((a) => a.shiftId);
+      const otherShiftIds = sameDayAssignments
+        .map((a) => a.shiftId)
+        .filter((id): id is NonNullable<typeof id> => Boolean(id));
       const otherShifts = await Shift.find({
         _id: { $in: otherShiftIds },
       }).lean();
@@ -109,10 +157,18 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Assigning a shift clears any special status on that day
+    await WorkAssignment.deleteMany({
+      date,
+      employeeId,
+      statusType: { $in: SPECIAL_STATUSES },
+    });
+
     const created = await WorkAssignment.create({
       weekStart,
       date,
       branch,
+      statusType: "SHIFT",
       shiftId,
       employeeId,
     });
